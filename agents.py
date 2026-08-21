@@ -2,10 +2,11 @@ from dotenv import load_dotenv
 load_dotenv()
 import os
 import requests
+import json
 
 from langchain_mistralai import ChatMistralAI
 from langchain.tools import tool
-from langchain_core.messages import HumanMessage, AIMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from tavily import TavilyClient
 from rich import print
 
@@ -37,7 +38,7 @@ def weather_report(city:str)->str:
         "wind_speed": data["wind"]["speed"]
     }
 
-print(weather_report.invoke("patna"))
+# print(weather_report.invoke("bareilly"))
 
 #tavily news tool
 tavily_client = TavilyClient(os.getenv("TAVILY_API_KEY"))
@@ -63,7 +64,7 @@ def get_latest_news(city:str)->str:
     news =[]
 
     for result in results:
-        title =result.get("Title","No Title")
+        title =result.get("title","No Title")
         content = result.get("content","No content")
         url = result.get("url","")
 
@@ -72,8 +73,8 @@ def get_latest_news(city:str)->str:
             f"Content: {content}\n"
             f"Source: {url}"
         )
-        return "\n\n".join(news)
-print(get_latest_news.invoke("patna"))
+    return "\n\n".join(news)
+# print(get_latest_news.invoke("bareilly"))
 
 llm = ChatMistralAI(model = "mistral-small-2506")
 
@@ -98,9 +99,32 @@ while True:
     message.append(HumanMessage(user_input))
 
     while True:
-        result = llm_with_tool(message)
+        result = llm_with_tool.invoke(message)
         message.append(result)
         #if tool is required
 
-        
+        if  result.tool_calls:
+            for tool_call in result.tool_calls:
+                tool_name = tool_call['name']
 
+                #HUMAN in the loop   
+                confirm =input(f"Agent wants to know tool name {tool_name} approve (yes/no)")
+
+                if confirm .lower() !="yes":
+                    print("tool call denied and i can not get the latest information")
+                    break
+                #execute tool
+                tool_result = tools[tool_name].invoke(tool_call["args"])
+
+                message.append(ToolMessage(
+                    content=json.dumps(tool_result),
+                    tool_call_id = tool_call['id']
+                ))
+            continue
+
+        #final answer
+        else:
+            print("\n Final answer: \n")
+            print(result.content)
+            print("\n"+"="*50+"\n")
+            break
